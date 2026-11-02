@@ -239,6 +239,17 @@ func TestBrewAndNeeds(t *testing.T) {
 	want(t, check(t, c, "skills"), engine.Drift, "2 drift")
 }
 
+// TestBrewTrustsTapCask: an app from another tap, marked trusted, is trusted before brew installs it.
+func TestBrewTrustsTapCask(t *testing.T) {
+	f, c := setup(t)
+	os.WriteFile(filepath.Join(f.Repo, "Brewfile"), []byte("tap \"a/b\"\n\n# apps\ncask \"a/b/hexapp\", trusted: true  # an app\n"), 0o644)
+	fix(t, c, "pkgs", "", false)
+	want(t, check(t, c, "pkgs"), engine.OK, "")
+	if got := strings.Join(f.Calls(t), " "); !strings.Contains(got, "brew_trust_--cask_a/b/hexapp brew_install_--cask_--adopt_a/b/hexapp") {
+		t.Fatalf("brew calls: %s", got)
+	}
+}
+
 func TestSkills(t *testing.T) {
 	f, c := setup(t)
 	f.Write(t, "brew-installed", "node\n")

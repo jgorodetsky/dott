@@ -23,7 +23,7 @@ type Package struct {
 	Short   string // terraform
 	Section string // the "# section" heading above it
 	Desc    string // the comment after it
-	Trusted bool   // trusted: true, for a formula from a tap
+	Trusted bool   // trusted: true, for a formula or cask from a tap
 }
 
 var (
@@ -163,7 +163,7 @@ func (Brew) Plan(c *engine.Ctx, it *manifest.Item, s engine.Status, name string,
 		return nil, fmt.Errorf("brew is not installed (see brew.sh)")
 	}
 	in := list(c)
-	var formulae, casks, trust []string
+	var formulae, casks, trustF, trustC []string
 	for _, p := range pkgs {
 		if name != "" && p.Short != name {
 			continue
@@ -173,22 +173,30 @@ func (Brew) Plan(c *engine.Ctx, it *manifest.Item, s engine.Status, name string,
 		}
 		if p.Kind == "cask" {
 			casks = append(casks, p.Name)
+			if p.Trusted {
+				trustC = append(trustC, p.Name)
+			}
 		} else {
 			formulae = append(formulae, p.Name)
 			if p.Trusted {
-				trust = append(trust, p.Name)
+				trustF = append(trustF, p.Name)
 			}
 		}
 	}
 	var out []engine.Change
-	if len(trust) > 0 {
-		argv := append([]string{b, "trust", "--formula"}, trust...)
+	trust := func(flag, what string, names []string) {
+		if len(names) == 0 {
+			return
+		}
+		argv := append([]string{b, "trust", flag}, names...)
 		out = append(out, engine.Change{
-			Summary: "trust " + strings.Join(trust, ", ") + " (Homebrew 6+ loads a tap's formula only once you trust it)",
+			Summary: "trust " + strings.Join(names, ", ") + " (Homebrew 6+ loads a tap's " + what + " only once you trust it)",
 			Shell:   engine.Quote(argv...),
 			Do:      func(x *engine.Exec) error { return x.Stream(argv) },
 		})
 	}
+	trust("--formula", "formula", trustF)
+	trust("--cask", "app", trustC)
 	if len(formulae) > 0 {
 		argv := append([]string{b, "install", "--formula"}, formulae...)
 		out = append(out, engine.Change{

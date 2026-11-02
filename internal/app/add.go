@@ -591,8 +591,8 @@ func (a *App) addBrew(name string) error {
 		}
 	}
 	trusted := ""
-	if pkg.Kind == "brew" && strings.Count(pkg.Name, "/") == 2 {
-		if a.T.YesNo("Trust "+pkg.Name+"? Homebrew 6+ loads a formula from another tap only once you trust it", false) {
+	if strings.Count(pkg.Name, "/") == 2 {
+		if a.T.YesNo("Trust "+pkg.Name+"? Homebrew 6+ loads a "+map[string]string{"brew": "formula", "cask": "app"}[pkg.Kind]+" from another tap only once you trust it", false) {
 			trusted = ", trusted: true"
 		}
 	}
