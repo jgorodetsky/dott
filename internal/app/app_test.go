@@ -12,6 +12,7 @@ import (
 
 	"github.com/jgorodetsky/dott/internal/config"
 	"github.com/jgorodetsky/dott/internal/gitx"
+	"github.com/jgorodetsky/dott/internal/manifest"
 	"github.com/jgorodetsky/dott/internal/picker"
 	"github.com/jgorodetsky/dott/internal/rows"
 	"github.com/jgorodetsky/dott/internal/testkit"
@@ -282,6 +283,39 @@ func TestCommitOnlyHoldsOnlyTheChange(t *testing.T) {
 	}
 	if got := testkit.Git(t, dir, "diff", "--cached"); got != "" {
 		t.Fatalf("the index has staged leftovers: %s", got)
+	}
+}
+
+// TestCommitOnlyKeepsAProgram: a new file with Mode 100755 goes into the commit and the index
+// as a program, so another machine can run it and git status shows no mode change here.
+func TestCommitOnlyKeepsAProgram(t *testing.T) {
+	dir := t.TempDir()
+	testkit.Git(t, dir, "init", "-q", "-b", "main")
+	os.WriteFile(filepath.Join(dir, "rc"), []byte("one\n"), 0o644)
+	testkit.Git(t, dir, "add", ".")
+	testkit.Git(t, dir, "commit", "-q", "-m", "first")
+	os.MkdirAll(filepath.Join(dir, "skill", "scripts"), 0o755)
+	os.WriteFile(filepath.Join(dir, "skill", "SKILL.md"), []byte("doc\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "skill", "scripts", "run.sh"), []byte("#!/bin/sh\n"), 0o755)
+	for _, kv := range []string{"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"} {
+		k, v, _ := strings.Cut(kv, "=")
+		t.Setenv(k, v)
+	}
+	a := &App{M: &manifest.Manifest{Dir: dir}}
+	if _, err := (gitx.Repo{Dir: dir}).CommitOnly("skills: add skill", a.fileEdits(filepath.Join(dir, "skill"))); err != nil {
+		t.Fatal(err)
+	}
+	var modes []string
+	for _, l := range strings.Split(testkit.Git(t, dir, "ls-tree", "-r", "HEAD", "skill"), "\n") {
+		if f := strings.Fields(l); len(f) == 4 {
+			modes = append(modes, f[0]+" "+f[3])
+		}
+	}
+	if got := strings.Join(modes, "\n"); got != "100644 skill/SKILL.md\n100755 skill/scripts/run.sh" {
+		t.Fatalf("committed:\n%s", got)
+	}
+	if got := testkit.Git(t, dir, "status", "--porcelain"); got != "" {
+		t.Fatalf("git status after the commit:\n%s", got)
 	}
 }
 

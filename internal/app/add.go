@@ -316,20 +316,34 @@ func (a *App) addFile() error {
 	}
 	if !local {
 		edits := []gitx.Edit{{Path: manifest.FileName, Fn: func(b []byte) ([]byte, error) { return appendBlock(b, block), nil }}}
-		_ = filepath.WalkDir(dst, func(f string, d os.DirEntry, err error) error {
-			if err == nil && d.Type().IsRegular() {
-				data, rerr := os.ReadFile(f)
-				if rerr != nil {
-					return rerr
-				}
-				r, _ := filepath.Rel(a.M.Dir, f)
-				edits = append(edits, gitx.Edit{Path: r, Fn: func([]byte) ([]byte, error) { return data, nil }})
-			}
-			return nil
-		})
+		edits = append(edits, a.fileEdits(dst)...)
 		a.offerCommit("dott: track "+rel, "Commit it, so other machines get it on their next pull?", edits)
 	}
 	return nil
+}
+
+// fileEdits are edits that commit each file under dir, a path in the repo, as it is on disk,
+// programs as programs: a script that loses its x bit on the way to another machine won't run.
+func (a *App) fileEdits(dir string) []gitx.Edit {
+	var edits []gitx.Edit
+	_ = filepath.WalkDir(dir, func(f string, d os.DirEntry, err error) error {
+		if err != nil || !d.Type().IsRegular() {
+			return nil
+		}
+		data, rerr := os.ReadFile(f)
+		fi, ierr := d.Info()
+		if rerr != nil || ierr != nil {
+			return nil
+		}
+		mode := "100644"
+		if fi.Mode()&0o111 != 0 {
+			mode = "100755"
+		}
+		r, _ := filepath.Rel(a.M.Dir, f)
+		edits = append(edits, gitx.Edit{Path: r, Mode: mode, Fn: func([]byte) ([]byte, error) { return data, nil }})
+		return nil
+	})
+	return edits
 }
 
 // track moves src to dst, links src to it and adds the item, with one backup for all of it.

@@ -41,6 +41,7 @@ func (r Repo) one(args ...string) (string, error) {
 type Edit struct {
 	Path string // relative to the repo
 	Fn   func([]byte) ([]byte, error)
+	Mode string // 100644 or 100755; empty keeps the mode at HEAD, or 100644 for a new file
 }
 
 // CommitOnly commits the edits on top of HEAD and nothing else. The commit is signed when
@@ -66,6 +67,9 @@ func (r Repo) CommitOnly(msg string, edits []Edit) (string, error) {
 		if ls, _ := r.one("ls-tree", head, "--", e.Path); ls != "" {
 			f := strings.Fields(ls)
 			mode, oldBlob = f[0], f[2]
+		}
+		if e.Mode != "" {
+			mode = e.Mode
 		}
 		var old []byte
 		if oldBlob != "" {
