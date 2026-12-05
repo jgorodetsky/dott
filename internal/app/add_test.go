@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/jgorodetsky/dott/internal/config"
+	"github.com/jgorodetsky/dott/internal/fsops"
 	"github.com/jgorodetsky/dott/internal/manifest"
 	"github.com/jgorodetsky/dott/internal/picker"
 	"github.com/jgorodetsky/dott/internal/testkit"
@@ -25,6 +26,47 @@ func TestSuggestRel(t *testing.T) {
 		if got := suggestRel("/h", in); got != want {
 			t.Errorf("%s: %s, want %s", in, got, want)
 		}
+	}
+}
+
+// TestKeepLicense: a skill copied out of a repo gets the repo's license files, unless it
+// has a license of its own.
+func TestKeepLicense(t *testing.T) {
+	repo := t.TempDir()
+	for rel, data := range map[string]string{
+		"LICENSE.md":         "MIT\n",
+		"COPYING":            "GPL\n",
+		"README.md":          "readme\n",
+		"tutor/SKILL.md":     "skill\n",
+		"own/SKILL.md":       "skill\n",
+		"own/LICENSE":        "its own\n",
+		"licenses/notes.txt": "a folder, not a license\n",
+	} {
+		p := filepath.Join(repo, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out := t.TempDir()
+	dst := filepath.Join(out, "tutor")
+	if err := fsops.CopyTree(filepath.Join(repo, "tutor"), dst); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(keepLicense(repo, dst), " "); got != "COPYING LICENSE.md" {
+		t.Fatalf("copied %q", got)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dst, "LICENSE.md")); string(b) != "MIT\n" {
+		t.Fatalf("LICENSE.md = %q", b)
+	}
+	own := filepath.Join(out, "own")
+	if err := fsops.CopyTree(filepath.Join(repo, "own"), own); err != nil {
+		t.Fatal(err)
+	}
+	if got := keepLicense(repo, own); len(got) != 0 {
+		t.Fatalf("copied %q into a skill with its own license", got)
 	}
 }
 

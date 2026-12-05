@@ -12,6 +12,7 @@ import (
 
 	"github.com/jgorodetsky/dott/internal/engine"
 	"github.com/jgorodetsky/dott/internal/fsops"
+	"github.com/jgorodetsky/dott/internal/gitx"
 	"github.com/jgorodetsky/dott/internal/kinds"
 	"github.com/jgorodetsky/dott/internal/ui"
 )
@@ -219,13 +220,62 @@ func (a *App) skillFromGitHub() error {
 		_ = os.WriteFile(filepath.Join(dst, "UPSTREAM"), []byte(note), 0o644)
 		names = append(names, name)
 		a.say("%s kept %s", green("✓"), a.Env.Short(dst))
+		if dir != src {
+			if lic := keepLicense(src, dst); len(lic) > 0 {
+				a.say("  %s", dim("with the repo's "+strings.Join(lic, ", ")+": a copy keeps its license"))
+			}
+		}
 	}
 	if local {
 		if err := a.addLocalSource(target); err != nil {
 			return err
 		}
 	}
-	return a.installNew(names)
+	if err := a.installNew(names); err != nil {
+		return err
+	}
+	if !local {
+		a.offerSkillCommit(target, names)
+	}
+	return nil
+}
+
+// keepLicense copies the license files at the root of repo into dst, a skill copied from a
+// folder of that repo, when the skill has none of its own. It returns the names it copied.
+func keepLicense(repo, dst string) []string {
+	licenses := func(dir string) []string {
+		var out []string
+		ents, _ := os.ReadDir(dir)
+		for _, e := range ents {
+			n := strings.ToUpper(e.Name())
+			if e.Type().IsRegular() && (strings.HasPrefix(n, "LICENSE") || strings.HasPrefix(n, "LICENCE") || strings.HasPrefix(n, "COPYING")) {
+				out = append(out, e.Name())
+			}
+		}
+		return out
+	}
+	if len(licenses(dst)) > 0 {
+		return nil
+	}
+	var copied []string
+	for _, n := range licenses(repo) {
+		if fsops.CopyFile(filepath.Join(repo, n), filepath.Join(dst, n), 0o644) == nil {
+			copied = append(copied, n)
+		}
+	}
+	return copied
+}
+
+// offerSkillCommit offers to commit skills just added to the repo, so other machines get them.
+func (a *App) offerSkillCommit(target string, names []string) {
+	if len(names) == 0 {
+		return
+	}
+	var edits []gitx.Edit
+	for _, n := range names {
+		edits = append(edits, a.fileEdits(filepath.Join(target, n))...)
+	}
+	a.offerCommit("skills: add "+strings.Join(names, ", "), "Commit it, so other machines get it on their next pull?", edits)
 }
 
 // installNew offers to install skills that were just added to a source.
@@ -333,5 +383,11 @@ func (a *App) newSkill() error {
 			return err
 		}
 	}
-	return a.installNew([]string{name})
+	if err := a.installNew([]string{name}); err != nil {
+		return err
+	}
+	if !local {
+		a.offerSkillCommit(target, []string{name})
+	}
+	return nil
 }

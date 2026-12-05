@@ -84,7 +84,7 @@ The other rows: `fix everything`, `optional parts` (turn each group on or off), 
 | `add file <path>` | the file or folder moves into the repo (`~/.config/foo/x` → `foo/x`), a link takes its place, and a `link` item goes in dott.toml; then it offers a commit of just that | the same, in `~/.config/dott/files` and `~/.config/dott/local.toml` |
 | `add brew <package>` | a line in the Brewfile, under the section you pick, then the install | a line in `~/.config/dott/files/Brewfile`, which a `brew-local` item installs |
 | `add alias` | `shell/.zshrc` (or the repo file the manifest names) | `~/.zshrc.local` |
-| `add skill` | the repo's skills folder | a folder of this Mac's own (`[local] skills`) |
+| `add skill` | the repo's skills folder (one from GitHub keeps its repo's license files when it has none of its own); then it offers a commit of just that | a folder of this Mac's own (`[local] skills`) |
 
 - A file you added has `stop tracking` in its view: a real copy takes the link's place and its item goes. The copy in the repo (or this Mac's files) stays.
 - Each add backs up what it changes first, and puts everything back when a step fails.

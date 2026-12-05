@@ -943,6 +943,33 @@ func TestJourneyTrackAFile(t *testing.T) {
 	}
 }
 
+// TestJourneyAddSkillCommits: a new skill in the repo gets the same commit offer as the other
+// add flows, and the commit holds only the skill, not an edit of yours next to it.
+func TestJourneyAddSkillCommits(t *testing.T) {
+	f, env := machine(t)
+	gitCheckout(t, f)
+	env = append(env, "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+	f.Write(t, "repo/notes.md", "an edit of mine\n")
+	s := open(t, env, 120, 40, dottBin(t), "add", "skill")
+	s.answer("Add a skill from where?", "4")
+	s.answer("skill name", "tutor")
+	s.answer("one line", "Tutors you on a topic. Use when asked to be taught.")
+	s.answer("Where should it live?", "1")
+	s.waitFor("skills/tutor/SKILL.md", 1)
+	s.answer("Run it? [Y/n/copy]", "n")
+	s.answer("Commit it", "y")
+	s.waitFor("committed", 1)
+	s.waitScreen(prompt)
+	s.send(esc)
+	s.exit()
+	if got := testkit.Git(t, f.Repo, "show", "--name-only", "--format=%s", "HEAD"); got != "skills: add tutor\n\nskills/tutor/SKILL.md" {
+		t.Fatalf("HEAD:\n%s", got)
+	}
+	if got := testkit.Git(t, f.Repo, "status", "--porcelain"); got != "?? notes.md" {
+		t.Fatalf("git status:\n%s", got)
+	}
+}
+
 // TestJourneyTrackRefusesOwned: add file refuses what an item already owns. A file inside a
 // link that dott made is in the repo already; a folder that holds items, or a file that an
 // item writes to, would move that item's work into the repo.
