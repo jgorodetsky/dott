@@ -1022,9 +1022,8 @@ func TestJourneyRestoreKeepsYourEdits(t *testing.T) {
 	if !saved {
 		t.Fatal("no backup holds the edited ~/.zshrc")
 	}
-	if got := s.Snapshot(); !strings.Contains(got, "fix loader") {
-		t.Fatalf("the loader item doesn't show it needs a fix again:\n%s", got)
-	}
+	// the prompt comes before the rows, so wait for the row: one look can come too soon
+	s.waitScreen("fix loader")
 	s.send(esc)
 	s.exit()
 }
