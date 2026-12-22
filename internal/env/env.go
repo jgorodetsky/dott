@@ -15,14 +15,18 @@ import (
 
 // Env is one machine, read once per run.
 type Env struct {
-	Home    string
-	OS      string // runtime.GOOS
-	CLT     bool   // git and compilers work: Xcode command line tools are installed (always true off macOS)
-	AppDirs []string
-	Getenv  func(string) string
+	Home string
+	OS   string // runtime.GOOS
+	CLT  bool   // git and compilers work: Xcode command line tools are installed (always true off macOS)
+	// AppleChip is true on a Mac with an Apple chip, also when this dott is an Intel build that
+	// runs through Rosetta there.
+	AppleChip bool
+	AppDirs   []string
+	Getenv    func(string) string
 }
 
-// New reads the real machine. It runs nothing that can change it: xcode-select -p only prints a path.
+// New reads the real machine. It runs nothing that can change it: xcode-select -p and sysctl -n
+// only print.
 func New() *Env {
 	home, _ := os.UserHomeDir()
 	e := &Env{
@@ -38,6 +42,12 @@ func New() *Env {
 		out, err := exec.CommandContext(ctx, "/usr/bin/xcode-select", "-p").Output()
 		dir := strings.TrimSpace(string(out))
 		e.CLT = err == nil && dir != "" && exists(dir)
+		// through Rosetta uname says x86_64, but this one still tells the real chip
+		e.AppleChip = runtime.GOARCH == "arm64"
+		if !e.AppleChip {
+			out, _ := exec.CommandContext(ctx, "/usr/sbin/sysctl", "-n", "hw.optional.arm64").Output()
+			e.AppleChip = strings.TrimSpace(string(out)) == "1"
+		}
 	}
 	return e
 }

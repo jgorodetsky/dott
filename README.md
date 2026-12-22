@@ -36,6 +36,21 @@ your dotfiles repo's bootstrap (curl …)     dott
 - dott itself updates with Homebrew: pick `upgrade`, or run `brew upgrade dott`.
 - Homebrew has a ready-made build of most packages, but not for every Mac: it makes none for Intel chips any more. Without one it compiles the package and all it needs, which can take hours. Before a plan installs or upgrades packages, dott asks brew with a dry run, which installs nothing, and the plan says how many it would compile.
 
+### Homebrew for the wrong chip
+
+A Mac with an Apple chip can end up with the Homebrew for Intel, in `/usr/local`: it came over from an older Mac, or its installer ran in a terminal that goes through Rosetta (Apple's translator for Intel programs). That Homebrew refuses to install, or compiles every package. dott then marks the packages that are missing as blocked and installs nothing with it. Install the Homebrew for Apple chips, and dott from it. Run these one at a time:
+
+```sh
+arch -arm64 /bin/zsh        # a shell that doesn't go through Rosetta
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+eval "$(/opt/homebrew/bin/brew shellenv)"        # also goes in ~/.zprofile, for new terminals
+brew trust --formula jgorodetsky/dott/dott
+brew install jgorodetsky/dott/dott
+dott
+```
+
+`sysctl -n hw.optional.arm64` prints 1 on a Mac with an Apple chip, in any terminal.
+
 
 ## The picker
 

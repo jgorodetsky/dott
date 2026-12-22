@@ -1,6 +1,9 @@
 package env
 
-import "testing"
+import (
+	"runtime"
+	"testing"
+)
 
 func TestExpand(t *testing.T) {
 	vars := map[string]string{"HOME": "/h", "SET": "/set"}
@@ -26,5 +29,15 @@ func TestExpand(t *testing.T) {
 	}
 	if got := e.Short("/hx/a"); got != "/hx/a" {
 		t.Errorf("Short of a sibling = %q", got)
+	}
+}
+
+func TestAppleChip(t *testing.T) {
+	want := runtime.GOOS == "darwin" && runtime.GOARCH == "arm64"
+	if runtime.GOOS == "darwin" && !want {
+		t.Skip("an Intel build: the chip can be either")
+	}
+	if got := New().AppleChip; got != want {
+		t.Errorf("AppleChip = %v on %s/%s", got, runtime.GOOS, runtime.GOARCH)
 	}
 }

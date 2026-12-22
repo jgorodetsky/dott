@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jgorodetsky/dott/internal/engine"
+	"github.com/jgorodetsky/dott/internal/env"
 	"github.com/jgorodetsky/dott/internal/manifest"
 )
 
@@ -58,17 +59,39 @@ func ParseBrewfile(p string) ([]Package, []string, error) {
 	return pkgs, taps, nil
 }
 
+// The folders Homebrew lives in on an Intel Mac and on one with an Apple chip. Tests build dott
+// with other ones (go build -ldflags -X).
+var (
+	intelPrefix = "/usr/local"
+	applePrefix = "/opt/homebrew"
+)
+
 // BrewPath finds brew even when PATH doesn't have it yet (a fresh Mac, a launchd shell).
 func BrewPath() string {
 	if p, err := exec.LookPath("brew"); err == nil {
 		return p
 	}
-	for _, p := range []string{"/opt/homebrew/bin/brew", "/usr/local/bin/brew", "/home/linuxbrew/.linuxbrew/bin/brew"} {
+	for _, p := range []string{applePrefix + "/bin/brew", intelPrefix + "/bin/brew", "/home/linuxbrew/.linuxbrew/bin/brew"} {
 		if fi, err := os.Stat(p); err == nil && fi.Mode()&0o111 != 0 {
 			return p
 		}
 	}
 	return ""
+}
+
+// WrongBrew says why the brew that dott found can't install here and what to do about it, or
+// nothing when it can. On a Mac with an Apple chip, the Intel Homebrew refuses to install, or,
+// through Rosetta, takes the Mac for an Intel one, which has no ready-made builds any more.
+func WrongBrew(e *env.Env) (why, next string) {
+	if !e.AppleChip || !strings.HasPrefix(BrewPath(), intelPrefix+"/") {
+		return "", ""
+	}
+	why = "this Mac has an Apple chip, but its Homebrew is the Intel one (" + intelPrefix + "), which refuses to install or compiles every package for hours"
+	next = "install the Apple one: https://github.com/jgorodetsky/dott#homebrew-for-the-wrong-chip"
+	if b := applePrefix + "/bin/brew"; exists(b) {
+		next = `put the Apple one first in PATH: eval "$(` + b + ` shellenv)"`
+	}
+	return why, next
 }
 
 // WouldCompile asks brew which of these formulae, and of what they need, it would build from
@@ -207,6 +230,16 @@ func (Brew) Detect(c *engine.Ctx, it *manifest.Item) engine.Status {
 	}
 	s := engine.Status{Parts: parts}
 	s.State, s.Detail, s.Fix = engine.Roll(parts)
+	if why, next := WrongBrew(c.Env); why != "" {
+		for i := range parts {
+			if p := &parts[i]; p.State == engine.Drift {
+				p.State, p.Detail, p.Fix = engine.Blocked, p.Detail+"; "+why, next
+				if !c.Cfg.IsOff(p.ID) {
+					s.State, s.Detail, s.Fix = engine.Blocked, why, next
+				}
+			}
+		}
+	}
 	return s
 }
 
@@ -218,6 +251,9 @@ func (Brew) Plan(c *engine.Ctx, it *manifest.Item, s engine.Status, name string,
 	b := BrewPath()
 	if b == "" {
 		return nil, fmt.Errorf("brew is not installed (see brew.sh)")
+	}
+	if why, next := WrongBrew(c.Env); why != "" {
+		return nil, fmt.Errorf("%s; next: %s", why, next)
 	}
 	in := list(c)
 	var formulae, casks, trustF, trustC []string

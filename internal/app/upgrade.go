@@ -110,6 +110,10 @@ func (a *App) upgradeRows() ([]rows.Row, map[string]*Action) {
 		a.say("Homebrew is not installed")
 		return nil, nil
 	}
+	if why, next := kinds.WrongBrew(a.Env); why != "" {
+		a.why("upgrade", why, next)
+		return nil, nil
+	}
 	if pid := otherBrew(); pid != "" {
 		a.say("%s another brew is running (pid %s); wait for it, or stop it: kill %s", red("✗"), pid, pid)
 		return nil, nil
