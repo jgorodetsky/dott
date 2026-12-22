@@ -42,6 +42,7 @@ func (a *App) fixPlan(id, part string, replace bool) (*Plan, error) {
 	if it == nil || !ok {
 		return nil, fmt.Errorf("no item %s", id)
 	}
+	a.C.Out = a.w() // a plan can say what it waits for
 	changes, err := a.C.Kinds[it.Kind].Plan(a.C, it, s, part, replace)
 	if err != nil {
 		return nil, err
@@ -111,6 +112,7 @@ type job struct {
 // needs first. It leaves out your own things (conflicts), dangerous steps and items that ask
 // their own questions, and says which.
 func (a *App) fixAllPlan() (*Plan, error) {
+	a.C.Out = a.w() // a plan can say what it waits for
 	var jobs []job
 	var skipped, later []string
 	inJobs := map[string]bool{}

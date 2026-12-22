@@ -630,6 +630,12 @@ func (a *App) addBrew(name string) error {
 	if needItem {
 		p.Lines = append(p.Lines, "add the "+localBrewItem+" item to "+a.Env.Short(a.M.LocalPath)+", which installs that Brewfile")
 	}
+	if pkg.Kind == "brew" {
+		a.C.Out = a.w()
+		if names := kinds.WouldCompile(a.C, []string{pkg.Name}); len(names) > 0 {
+			p.Lines = append(p.Lines, kinds.CompileNote(names))
+		}
+	}
 	p.Lines = append(p.Lines, "then install it: brew install "+map[string]string{"brew": "", "cask": "--cask "}[pkg.Kind]+pkg.Name)
 	printPlan(a.T.Out, p)
 	if a.T.Confirm() != ui.Yes {

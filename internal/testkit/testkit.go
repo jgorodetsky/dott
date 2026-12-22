@@ -193,6 +193,52 @@ var repoFiles = map[string]string{
 	"skills/bye/SKILL.md":   "---\nname: bye\ndescription: says bye\n---\n\n# bye\n",
 }
 
+// IntelDryRun is what brew's dry run printed on a Mac it has no ready-made builds for. Put it in
+// brew-dry-run, and the fake brew prints it.
+const IntelDryRun = `==> Would install 11 formulae:
+ripgrep          16.0.0
+node             26.15.1_2
+==> Would install 9 dependencies for ripgrep:
+pcre2        10.50
+rust         1.100.1
+==> 35 homebrew/core formulae that would build from source
+ripgrep
+pcre2
+readline
+sqlite
+python@3.15
+z3
+llvm
+rust
+ruby
+asciidoctor
+bat
+git-delta
+zoxide
+starship
+kubernetes-cli
+libunistring
+gettext
+bash
+gmp
+coreutils
+ruff
+neovim
+sphinx-doc
+libuv
+luajit
+luv
+tree-sitter
+unibilium
+utf8proc
+fd
+tree-sitter-cli
+node
+merve
+nbytes
+simdjson
+`
+
 // stubs log "name args..." to $DOTT_STUB_LOG, and fake brew's and npx's work in the fake HOME.
 var stubs = map[string]string{
 	"brew": `#!/bin/sh
@@ -204,6 +250,7 @@ case "$1 $2" in
   "list --cask") awk '$1 == "cask" { print $2 }' "$db"; exit 0 ;;
   "install --formula") shift 2; for p in "$@"; do echo "${p##*/}" >> "$db"; done; exit 0 ;;
   "install --cask") shift 3; for p in "$@"; do echo "cask ${p##*/}" >> "$db"; done; exit 0 ;;
+  "install --dry-run"|"upgrade --dry-run") [ -f "$DOTT_STUB_DIR/brew-dry-run" ] && cat "$DOTT_STUB_DIR/brew-dry-run"; exit 0 ;;
   "trust "*) exit 0 ;;
   "info --json=v2")
     case "$3" in

@@ -723,7 +723,9 @@ func TestJourneyRefreshAsksBeforeFix(t *testing.T) {
 	}
 	after, _ := os.ReadFile(f.Path("home/.zshrc"))
 	_, err := os.Lstat(f.Path("home/.codex/AGENTS.md"))
-	if string(after) != string(zshrc) || err == nil || strings.Contains(strings.Join(f.Calls(t), " "), "install") {
+	// the plan's dry run is the one install call that installs nothing
+	calls := strings.ReplaceAll(strings.Join(f.Calls(t), " "), "brew_install_--dry-run_", "")
+	if string(after) != string(zshrc) || err == nil || strings.Contains(calls, "install") {
 		t.Fatalf("a no at Run it? still fixed things; calls %v; screen:\n%s", f.Calls(t), s.Snapshot())
 	}
 	s.send(esc)
@@ -1144,4 +1146,32 @@ func TestJourneyAddBrewForThisMac(t *testing.T) {
 	}
 	s.send(esc)
 	s.exit()
+}
+
+// TestJourneyCompiles: a plan that would compile packages says so before it asks, for the brew
+// item's fix and for a package you add; a no installs nothing.
+func TestJourneyCompiles(t *testing.T) {
+	const warn = "⚠ brew has no ready-made build of 35 packages for this Mac"
+	f, env := machine(t)
+	f.Write(t, "brew-dry-run", testkit.IntelDryRun)
+	s := open(t, env, 160, 45, dottBin(t))
+	s.waitScreen(prompt)
+	s.enter("fix everything")
+	s.waitFor("pkgs: "+warn, 1)
+	s.answer("Run it? [Y/n/copy]", "n")
+	s.waitScreen(prompt)
+	s.send(esc)
+	s.exit()
+	s = open(t, env, 160, 45, dottBin(t), "add", "brew")
+	s.answer("brew package", "ripgrep")
+	s.answer("Where should ripgrep be listed?", "1")
+	s.answer("Which section?", "1")
+	s.waitFor(warn, 1)
+	s.answer("Run it? [Y/n/copy]", "n")
+	s.waitScreen(prompt)
+	s.send(esc)
+	s.exit()
+	if calls := strings.Join(f.Calls(t), " "); strings.Contains(calls, "brew_install_--formula") {
+		t.Errorf("installed after a no: %s", calls)
+	}
 }

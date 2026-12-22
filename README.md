@@ -34,6 +34,7 @@ your dotfiles repo's bootstrap (curl …)     dott
 
 - The update check runs while dott scans. It asks the remote with `git ls-remote`, so it fetches nothing and writes nothing. It never asks for a password: git runs with no terminal and gives up after 5 seconds. Offline, there is no notice and no wait.
 - dott itself updates with Homebrew: pick `upgrade`, or run `brew upgrade dott`.
+- Homebrew has a ready-made build of most packages, but not for every Mac: it makes none for Intel chips any more. Without one it compiles the package and all it needs, which can take hours. Before a plan installs or upgrades packages, dott asks brew with a dry run, which installs nothing, and the plan says how many it would compile.
 
 
 ## The picker

@@ -250,6 +250,50 @@ func TestBrewTrustsTapCask(t *testing.T) {
 	}
 }
 
+// TestBrewSaysItCompiles: when brew's dry run says it would build packages from source, the plan
+// says so before the install step. The dry run asks only about homebrew/core packages: brew adds
+// the tap of any other name, and a plan must not change anything.
+func TestBrewSaysItCompiles(t *testing.T) {
+	f, c := setup(t)
+	f.Write(t, "repo/Brewfile", "# core\nbrew \"node\"\nbrew \"a/b/tf\", trusted: true  # from a tap\n")
+	plan := func() []engine.Change {
+		t.Helper()
+		ch, err := c.Kinds["brew-bundle"].Plan(c, item(t, c, "pkgs"), check(t, c, "pkgs"), "", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ch
+	}
+	if ch := plan(); len(ch) != 2 {
+		t.Fatalf("a plan with nothing to compile: %+v", ch)
+	}
+	f.Write(t, "brew-dry-run", testkit.IntelDryRun)
+	ch := plan()
+	note := "⚠ brew has no ready-made build of 35 packages for this Mac, so it compiles them, which can take hours: ripgrep, pcre2, readline, sqlite and 31 more"
+	if len(ch) != 3 || ch[1].Summary != note || ch[1].Do != nil || !strings.HasPrefix(ch[2].Summary, "brew install --formula node") {
+		t.Fatalf("plan: %+v", ch)
+	}
+	calls := strings.Join(f.Calls(t), " ")
+	if !strings.Contains(calls, "brew_install_--dry-run_--formula_node") || strings.Contains(calls, "--dry-run_--formula_node_a/b/tf") || strings.Contains(calls, "brew_trust") {
+		t.Fatalf("calls: %s", calls)
+	}
+}
+
+func TestCompiles(t *testing.T) {
+	for _, c := range []struct{ name, out, want string }{
+		{"nothing", "==> Would install 1 formula:\nsl  5.02  (6.8KB)\n==> Would run `brew cleanup` which has not been run in the last 30 days\nDisable this\n", ""},
+		{"one", "==> 1 homebrew/core formula that would build from source\nhello\n==> Would run `brew cleanup`\nDisable\n", "hello"},
+		{"a warning after the list", "==> 2 homebrew/core formulae that would build from source\nhello\ncmatrix\nWarning: something else\nword\n", "hello,cmatrix"},
+	} {
+		if got := strings.Join(kinds.Compiles(c.out), ","); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+	if got := kinds.Compiles(testkit.IntelDryRun); len(got) != 35 || got[0] != "ripgrep" || got[34] != "simdjson" {
+		t.Errorf("%d: %v", len(got), got)
+	}
+}
+
 func TestSkills(t *testing.T) {
 	f, c := setup(t)
 	f.Write(t, "brew-installed", "node\n")

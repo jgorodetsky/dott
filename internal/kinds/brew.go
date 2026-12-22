@@ -71,6 +71,63 @@ func BrewPath() string {
 	return ""
 }
 
+// WouldCompile asks brew which of these formulae, and of what they need, it would build from
+// source. Its dry run installs nothing but takes seconds, so this is for a plan, not for a look.
+// It asks only about homebrew/core: brew adds the tap of any other name, and counts none of them.
+func WouldCompile(c *engine.Ctx, formulae []string) []string {
+	var core []string
+	for _, n := range formulae {
+		if !strings.Contains(n, "/") {
+			core = append(core, n)
+		}
+	}
+	b := BrewPath()
+	if b == "" || len(core) == 0 {
+		return nil
+	}
+	return c.Shared("brew:compiles:"+strings.Join(core, " "), func() any {
+		fmt.Fprintln(c.Out, "asking brew what it would do…")
+		out, _, err := c.Run(nil, append([]string{"env", "HOMEBREW_NO_AUTO_UPDATE=1", b, "install", "--dry-run", "--formula"}, core...), 2*time.Minute)
+		if err != nil {
+			return []string(nil) // no answer is no warning; the install itself says what is wrong
+		}
+		return Compiles(out)
+	}).([]string)
+}
+
+var compileHead = regexp.MustCompile(`^==> \d+ homebrew/core formulae? that would build from source$`)
+
+// Compiles lists the packages that brew's dry run says it would build from source.
+func Compiles(dryRun string) []string {
+	var names []string
+	in := false
+	for _, l := range strings.Split(dryRun, "\n") {
+		f := strings.Fields(l)
+		switch {
+		case compileHead.MatchString(l):
+			in = true
+		case len(f) != 1:
+			in = false // the next heading, or a warning
+		case in:
+			names = append(names, f[0])
+		}
+	}
+	return names
+}
+
+// CompileNote is the plan line that says brew would compile these packages.
+func CompileNote(names []string) string {
+	n, them := fmt.Sprintf("%d packages", len(names)), "them"
+	if len(names) == 1 {
+		n, them = "1 package", "it"
+	}
+	some := strings.Join(names, ", ")
+	if len(names) > 5 {
+		some = fmt.Sprintf("%s and %d more", strings.Join(names[:4], ", "), len(names)-4)
+	}
+	return "⚠ brew has no ready-made build of " + n + " for this Mac, so it compiles " + them + ", which can take hours: " + some
+}
+
 type installed struct {
 	ok       bool
 	formulae map[string]string // name -> version
@@ -198,6 +255,9 @@ func (Brew) Plan(c *engine.Ctx, it *manifest.Item, s engine.Status, name string,
 	trust("--formula", "formula", trustF)
 	trust("--cask", "app", trustC)
 	if len(formulae) > 0 {
+		if names := WouldCompile(c, formulae); len(names) > 0 {
+			out = append(out, engine.Change{Summary: CompileNote(names)})
+		}
 		argv := append([]string{b, "install", "--formula"}, formulae...)
 		out = append(out, engine.Change{
 			Summary: "brew install --formula " + strings.Join(formulae, " "),

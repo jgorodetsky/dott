@@ -350,6 +350,24 @@ func TestParseDryRun(t *testing.T) {
 	}
 }
 
+// TestUpgradeSaysItCompiles: an upgrade's plan names the packages brew would build from source.
+func TestUpgradeSaysItCompiles(t *testing.T) {
+	f, a := fixtureApp(t)
+	node := []Outdated{{Name: "node", Short: "node", Kind: "brew", From: "1", To: "2"}}
+	for _, compiles := range []bool{false, true} {
+		if compiles {
+			f.Write(t, "brew-dry-run", testkit.IntelDryRun)
+		}
+		p, err := a.upgradePlan(node, node)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(strings.Join(p.Lines, "\n"), "no ready-made build of 35 packages"); got != compiles {
+			t.Errorf("compiles %v, but the plan is:\n%s", compiles, strings.Join(p.Lines, "\n"))
+		}
+	}
+}
+
 func TestItemFiles(t *testing.T) {
 	_, a := fixtureApp(t)
 	got := map[string]string{}

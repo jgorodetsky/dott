@@ -220,13 +220,16 @@ func (a *App) upgradePlan(pick, all []Outdated) (*Plan, error) {
 			for _, d := range deps {
 				for _, o := range all {
 					if o.Short == d && !picked[d] {
-						p.Lines = append(p.Lines, amber("⚠ also upgrades "+d+" "+o.From+" → "+o.To+", which you didn't pick: a picked package needs it"))
+						p.Lines = append(p.Lines, "⚠ also upgrades "+d+" "+o.From+" → "+o.To+", which you didn't pick: a picked package needs it")
 					}
 				}
 			}
 		}
 		if len(fresh) > 0 {
 			p.Lines = append(p.Lines, "+ "+plural(len(fresh), "new dependency", "new dependencies")+": "+list(fresh, 6))
+		}
+		if names := kinds.Compiles(string(out)); len(names) > 0 {
+			p.Lines = append(p.Lines, kinds.CompileNote(names))
 		}
 	}
 	var shell []string

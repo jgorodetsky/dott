@@ -186,6 +186,9 @@ type Plan struct {
 func printPlan(w io.Writer, p *Plan) {
 	fmt.Fprintln(w, bold(p.Title))
 	for _, l := range p.Lines {
+		if strings.Contains(l, "⚠") {
+			l = amber(l)
+		}
 		fmt.Fprintf(w, "  %s %s\n", amber("◆"), l)
 	}
 	for _, l := range p.Left {
