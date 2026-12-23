@@ -515,12 +515,14 @@ func TestJourneyScriptParts(t *testing.T) {
 	// the edit a file row names links too: words that are a row's whole name pick that row
 	s := open(t, env, 120, 40, dottBin(t), "links")
 	s.waitScreen("links › ")
-	got := s.Snapshot()
+	// the prompt comes before the header and the rows, so wait for each: one look can come too soon
 	for _, want := range []string{"links · off · no rule is on (DOTT=", "alpha", "beta", "the beta rule"} {
-		if !strings.Contains(got, want) {
-			t.Fatalf("no %q in the links view:\n%s", want, got)
-		}
+		s.waitScreen(want)
 	}
+	if err := s.Still(300*time.Millisecond, 10*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	got := s.Snapshot()
 	if strings.Contains(got, "turn off links/") || strings.Contains(got, "fix links") {
 		t.Fatalf("an off script item got fix or turn-off rows:\n%s", got)
 	}
